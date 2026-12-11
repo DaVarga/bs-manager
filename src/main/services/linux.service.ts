@@ -10,6 +10,7 @@ import { BsmShellLog, bsmExec } from "main/helpers/os.helpers";
 import { buildLinuxDesktopEntry } from "main/helpers/launch-shortcut.helpers";
 import { ModsGridStatus } from "shared/models/mods/mod-ipc.model";
 import { ProtonConfig } from "./bs-launcher/game-runtime";
+import { parse } from "@node-steam/vdf";
 
 export class LinuxService {
     private static instance: LinuxService;
@@ -126,21 +127,78 @@ export class LinuxService {
             protonFolder = this.staticConfig.get("proton-folder");
         }
 
+        if (!this.isProtonFolder(protonFolder)) {
+            return false;
+        }
+
+        // Reset this, in the case where the user reselects a new proton folder
+        this.winePath = "";
+        return true;
+    }
+
+    private isProtonFolder(folder: string): boolean {
         // Check if the proton binary exists
-        const protonPath = path.join(protonFolder, this.PROTON_BINARY_PREFIX);
-        if (!this.isExecutableFile(protonPath)) {
+        if (!this.isExecutableFile(path.join(folder, this.PROTON_BINARY_PREFIX))) {
             return false;
         }
 
         // Check if any wine64 here exists
-        for (const winePath of this.WINE_BINARY_PREFIXES) {
-            if (this.isExecutableFile(path.join(protonFolder, winePath))) {
-                // Reset this, in the case where the user reselects a new proton folder
-                this.winePath = "";
-                return true;
-            }
+        return this.WINE_BINARY_PREFIXES.some(winePath => this.isExecutableFile(path.join(folder, winePath)));
+    }
+
+    /**
+     * The Proton to preselect, from the Steam libraries and the custom compatibility tools.
+     * Builds for this CPU come first, then the newest build.
+     */
+    public detectProtonFolder(steamPath: string): string | undefined {
+        const parents = [
+            ...this.getSteamLibraryPaths(steamPath).map(library => path.join(library, "steamapps", "common")),
+            path.join(steamPath, "compatibilitytools.d"),
+            "/usr/share/steam/compatibilitytools.d",
+        ];
+        const arm64Host = process.arch === "arm64";
+
+        const [best] = parents
+            .flatMap(parent => this.listFolders(parent))
+            .filter(folder => this.isProtonFolder(folder))
+            .map(folder => ({
+                folder,
+                native: this.isExecutableFile(path.join(folder, this.ARM64_WINE_BINARY)) === arm64Host,
+                buildTime: this.getProtonBuildTime(folder),
+            }))
+            .sort((a, b) => Number(b.native) - Number(a.native) || b.buildTime - a.buildTime);
+
+        return best?.folder;
+    }
+
+    // The Steam folder itself, then the libraries on other drives
+    private getSteamLibraryPaths(steamPath: string): string[] {
+        try {
+            const vdf = parse(fs.readFileSync(path.join(steamPath, "steamapps", "libraryfolders.vdf"), "utf8"));
+            const libraries = Object.values(vdf?.libraryfolders ?? {})
+                .map((library: any) => library?.path)
+                .filter((libraryPath): libraryPath is string => typeof libraryPath === "string");
+            return [...new Set([steamPath, ...libraries])];
+        } catch {
+            return [steamPath];
         }
-        return false;
+    }
+
+    private listFolders(parent: string): string[] {
+        try {
+            return fs.readdirSync(parent).map(name => path.join(parent, name));
+        } catch {
+            return [];
+        }
+    }
+
+    // A Proton "version" file starts with the build's timestamp
+    private getProtonBuildTime(folder: string): number {
+        try {
+            return Number(fs.readFileSync(path.join(folder, "version"), "utf8").trim().split(/\s+/)[0]) || 0;
+        } catch {
+            return 0;
+        }
     }
 
     private isExecutableFile(filePath: string): boolean {

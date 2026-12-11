@@ -165,6 +165,7 @@ export interface IpcChannelMapping {
     /* ** linux.ipcs ** */
     "linux.set-proton-folder": { request: string, response: boolean };
     "linux.verify-proton-folder": { request: string | void, response: boolean };
+    "linux.detect-proton-folder": { request: void, response: string | undefined };
     "linux.get-wine-prefix-path": { request: void, response: string };
 
     /* ** bs-arm64.ipcs ** */

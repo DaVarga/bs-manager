@@ -5,6 +5,7 @@ import { ChooseProtonFolderModal } from "renderer/components/modal/modal-types/s
 
 const mockChooseFolder = jest.fn();
 const mockSetProtonFolder = jest.fn();
+const mockDetectProtonFolder = jest.fn();
 const mockStaticSet = jest.fn();
 const mockNotifyError = jest.fn();
 
@@ -18,7 +19,7 @@ jest.mock("renderer/services/ipc.service", () => ({
     IpcService: { getInstance: () => ({ sendV2: mockChooseFolder }) },
 }));
 jest.mock("renderer/services/linux.service", () => ({
-    LinuxService: { getInstance: () => ({ setProtonFolder: mockSetProtonFolder }) },
+    LinuxService: { getInstance: () => ({ setProtonFolder: mockSetProtonFolder, detectProtonFolder: mockDetectProtonFolder }) },
 }));
 jest.mock("renderer/services/static-configuration.service", () => ({
     StaticConfigurationService: { getInstance: () => ({ set: mockStaticSet }) },
@@ -45,6 +46,7 @@ describe("ChooseProtonFolderModal", () => {
             filePaths: ["/home/user/Proton"],
         }));
         mockSetProtonFolder.mockReturnValue(of(true));
+        mockDetectProtonFolder.mockReturnValue(of(undefined));
         mockStaticSet.mockResolvedValue(undefined);
     });
 
@@ -65,6 +67,36 @@ describe("ChooseProtonFolderModal", () => {
         expect(mockSetProtonFolder).toHaveBeenCalledWith("/home/user/Proton");
         expect(mockStaticSet).not.toHaveBeenCalled();
         expect(renderer.root.findByProps({ "data-text": "misc.confirm" }).props.disabled).toBe(false);
+        act(() => renderer.unmount());
+    });
+
+    it("preselects a detected Proton folder", async () => {
+        mockDetectProtonFolder.mockReturnValue(of("/home/user/.steam/steam/steamapps/common/Proton 11.0"));
+        let renderer!: TestRenderer.ReactTestRenderer;
+        await act(async () => {
+            renderer = TestRenderer.create(React.createElement(ChooseProtonFolderModal, {
+                resolver: jest.fn(),
+                options: {},
+            }));
+        });
+
+        expect(mockChooseFolder).not.toHaveBeenCalled();
+        expect(mockSetProtonFolder).toHaveBeenCalledWith("/home/user/.steam/steam/steamapps/common/Proton 11.0");
+        expect(renderer.root.findByProps({ "data-text": "misc.confirm" }).props.disabled).toBe(false);
+        act(() => renderer.unmount());
+    });
+
+    it("leaves the folder empty when no Proton is detected", async () => {
+        let renderer!: TestRenderer.ReactTestRenderer;
+        await act(async () => {
+            renderer = TestRenderer.create(React.createElement(ChooseProtonFolderModal, {
+                resolver: jest.fn(),
+                options: {},
+            }));
+        });
+
+        expect(mockSetProtonFolder).not.toHaveBeenCalled();
+        expect(renderer.root.findByProps({ "data-text": "misc.confirm" }).props.disabled).toBe(true);
         act(() => renderer.unmount());
     });
 

@@ -1,5 +1,5 @@
 import { lastValueFrom } from "rxjs";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useTranslation } from "renderer/hooks/use-translation.hook";
 import { useService } from "renderer/hooks/use-service.hook";
 
@@ -19,6 +19,13 @@ export const ChooseProtonFolderModal: ModalComponent<{}, {}> = ({ resolver }) =>
 
     const [protonFolder, setProtonFolder] = useState(null);
 
+    // Preselect an installed Proton, the user can still choose another one
+    useEffect(() => {
+        lastValueFrom(linuxService.detectProtonFolder())
+            .then(detected => detected && applyProtonFolder(detected))
+            .catch(() => {});
+    }, []);
+
     const selectProtonPath = async () => {
         const response = await lastValueFrom(ipcService.sendV2("choose-folder", {
             parent: "home",
@@ -30,8 +37,10 @@ export const ChooseProtonFolderModal: ModalComponent<{}, {}> = ({ resolver }) =>
             return;
         }
 
-        const path = response.filePaths[0];
+        await applyProtonFolder(response.filePaths[0]);
+    }
 
+    const applyProtonFolder = async (path: string) => {
         try {
             const valid = await lastValueFrom(linuxService.setProtonFolder(path));
             if (!valid) {

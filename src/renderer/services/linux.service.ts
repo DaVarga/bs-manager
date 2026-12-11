@@ -30,5 +30,10 @@ export class LinuxService {
         return this.ipc.sendV2("linux.verify-proton-folder", path);
     }
 
+    /** An installed Proton found on this machine, if any */
+    public detectProtonFolder(): Observable<string | undefined> {
+        return this.ipc.sendV2("linux.detect-proton-folder");
+    }
+
 
 }
