@@ -73,7 +73,9 @@ install_appimage() { # <AppImage>
         "$APPIMAGE" --appimage-extract "usr/share/icons/hicolor/256x256/apps/bs-manager.png" >/dev/null) ||
         die "could not read the menu entry from the AppImage (is FUSE/squashfs available?)"
     cp "$TMP/squashfs-root/usr/share/icons/hicolor/256x256/apps/bs-manager.png" "$ICON_DIR/bs-manager.png"
-    sed -e "s|^Exec=AppRun|Exec=\"$APPIMAGE\"|" -e "s|^TryExec=.*||" -e "s|^Icon=.*|Icon=$ICON_DIR/bs-manager.png|" \
+    # --password-store=basic: with a locked KDE wallet (e.g. in an RDP session) BSManager would wait for the
+    # wallet's password without showing its window. Without the wallet it doesn't save the Steam login.
+    sed -e "s|^Exec=AppRun|Exec=\"$APPIMAGE\" --password-store=basic|" -e "s|^TryExec=.*||" -e "s|^Icon=.*|Icon=$ICON_DIR/bs-manager.png|" \
         "$TMP/squashfs-root/bs-manager.desktop" > "$DESKTOP_FILE"
     grep -q '^Exec="' "$DESKTOP_FILE" || die "unexpected menu entry in the AppImage"
 
